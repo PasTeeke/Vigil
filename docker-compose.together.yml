@@ -1,0 +1,41 @@
+# Vigil derrière un proxy en conteneur (Caddy, Traefik, nginx).
+# Aucun port publié : le proxy joint l'application sous le nom vigil:3000, sur le réseau Docker « edge ».
+#   ./install.sh --proxy
+
+name: vigil
+services:
+  backend:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    container_name: vigil
+    depends_on: [filtre]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DOCKER_HOST: tcp://filtre:2375
+      TRUST_PROXY: "true"
+      PORT: 3000
+      HOST_FS: /hostfs
+      DATA_DIR: /data
+    volumes:
+      - /etc/hostname:/hostfs:ro   # un seul fichier du serveur, pour mesurer la place sur son disque
+      - vigil_data:/data                             # configuration (seuils, apps, SMTP)
+    networks: [edge, docker]
+  # Seul conteneur relié à Docker. Il refuse tout ordre absent de backend/src/filtre.js.
+  filtre:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    container_name: vigil-filtre
+    command: ["node", "src/filtre.js"]
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [docker]
+networks:
+  docker: { internal: true }   # backend et filtre seulement
+  edge:
+    external: true
+volumes:
+  vigil_data:
+    name: vigil_data

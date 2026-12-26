@@ -1,0 +1,16 @@
+# Propose chaque semaine les mises à jour de dépendances. Les tests tournent sur chaque proposition.
+# Les versions majeures sont à faire à la main.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: { interval: weekly }
+    groups: { dependances: { patterns: ["*"] } }
+    ignore: [{ dependency-name: "*", update-types: ["version-update:semver-major"] }]
+  - package-ecosystem: docker
+    directory: /backend
+    schedule: { interval: weekly }
+    ignore: [{ dependency-name: node, update-types: ["version-update:semver-major"] }]
