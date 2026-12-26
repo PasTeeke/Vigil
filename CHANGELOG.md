@@ -1,5 +1,9 @@
 # Changements
 
+## Non publié
+
+- README refait : visite guidée en images, schéma, cas d'usage, API, questions fréquentes et glossaire.
+
 ## 2.3.0
 
 - Vigil a son propre dépôt, avec ses scripts : ils ne demandent plus le nom de l'application.

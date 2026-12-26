@@ -4,7 +4,28 @@ Vigil montre l'état d'un serveur et de ses conteneurs Docker sur une seule page
 
 ![Tableau de bord : serveur, conteneurs et réponse des applications](docs/images/vigil-tableau.jpg)
 
-Sommaire : [Fonctions](#fonctions) · [Installer](#installer) · [Utiliser](#utiliser) · [Ouvrir l'accès](#ouvrir-laccès) · [Configurer](#configurer) · [Sauvegarder](#sauvegarder-et-restaurer) · [Mettre à jour](#mettre-à-jour) · [Dépannage](#dépannage) · [Sécurité](#sécurité-et-limites)
+## Sommaire
+
+- [Fonctions](#fonctions)
+- [Cas d'usage](#cas-dusage)
+- [Comment ça marche](#comment-ça-marche)
+- [Installer](#installer)
+- [Utiliser](#utiliser)
+- [Visite guidée](#visite-guidée)
+- [Ouvrir l'accès](#ouvrir-laccès)
+- [Configurer](#configurer)
+- [Sauvegarder et restaurer](#sauvegarder-et-restaurer)
+- [Mettre à jour](#mettre-à-jour)
+- [Arrêter ou désinstaller](#arrêter-ou-désinstaller)
+- [API](#api)
+- [Dépannage](#dépannage)
+- [Questions fréquentes](#questions-fréquentes)
+- [Sécurité et limites](#sécurité-et-limites)
+- [Commandes utiles](#commandes-utiles)
+- [Contenu du dépôt](#contenu-du-dépôt)
+- [Glossaire](#glossaire)
+- [Travailler sur le code](#travailler-sur-le-code)
+- [Licence](#licence)
 
 ## Fonctions
 
@@ -14,6 +35,36 @@ Sommaire : [Fonctions](#fonctions) · [Installer](#installer) · [Utiliser](#uti
 - Réponse HTTP des adresses que vous ajoutez.
 - E-mail au dépassement d'un seuil, puis au retour à la normale.
 - Démarrage, arrêt et redémarrage d'un conteneur en un clic.
+
+## Cas d'usage
+
+**Un serveur personnel.** Installez Vigil, ajoutez l'adresse de vos sites, activez les e-mails. Vous saurez qu'un disque se remplit avant la panne.
+
+**Un petit parc de services Docker.** Gardez la page ouverte pendant une mise à jour. Un conteneur qui redémarre en boucle se repère à son compteur.
+
+**Dépanner à distance.** Un service ne répond plus : redémarrez son conteneur depuis votre téléphone, à travers le VPN.
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+  N[Navigateur] -->|port 3000| V[vigil<br>interface, mesures, alertes]
+  V --> F[vigil-filtre]
+  F --> D[Docker]
+  V --> A[Applications surveillées]
+  V -. alertes .-> S[Serveur SMTP]
+```
+
+Toutes les 20 secondes au départ, Vigil mesure le serveur, demande l'état des conteneurs et teste vos adresses. Il compare aux seuils et n'écrit qu'au changement : un e-mail au début du problème, un autre à la fin.
+
+| Conteneur | Rôle | Port | Données |
+|---|---|---|---|
+| `vigil` | Interface, mesures, e-mails | 3000, sur la machine seulement | Volume `vigil_data` : réglages |
+| `vigil-filtre` | Seul à parler à Docker, avec une liste courte d'ordres | aucun | aucune |
+
+### Adresses contactées
+
+Vigil contacte les adresses que vous ajoutez et votre serveur SMTP. Rien d'autre ne sort.
 
 ## Installer
 
@@ -69,6 +120,63 @@ Dans l'onglet *Configuration* :
 5. Cliquez sur « Enregistrer ».
 
 Un e-mail part quand un seuil est franchi, quand un conteneur s'arrête ou quand une adresse ne répond plus. Un autre part au retour à la normale. Une réponse 401 ou 403 compte comme « en ligne » : l'application répond, elle demande juste un mot de passe.
+
+### Lire les mesures
+
+| Mesure | Repère |
+|---|---|
+| Processeur | Un pic est normal. Une valeur haute pendant plusieurs minutes mérite un regard |
+| Mémoire | Au-delà de 90 %, le système risque de tuer un conteneur |
+| Charge | À comparer au nombre de cœurs. Une charge de 4 sur 2 cœurs veut dire que des tâches attendent |
+| Disque | Un disque plein arrête les bases de données. Agissez dès 80 % |
+| Redémarrages | Un compteur qui monte seul signale un conteneur qui plante |
+
+Pour libérer de la place, `docker system df` montre ce qui en prend, et `docker image prune` efface les images sans nom. Lisez ce que la commande annonce avant de confirmer.
+
+### Quand part un e-mail
+
+| Situation | E-mail |
+|---|---|
+| Processeur, mémoire ou disque au seuil ou au-dessus | Alerte, puis retour à la normale |
+| Conteneur arrêté ou qui redémarre | Alerte, puis retour à la normale |
+| Application injoignable | Alerte, puis retour à la normale |
+| Le problème dure | Aucun nouvel e-mail |
+
+L'état est gardé en mémoire. Si Vigil redémarre pendant un problème, l'alerte repart une fois.
+
+## Visite guidée
+
+Les captures montrent des données fictives.
+
+### Tableau de bord
+
+![Tableau de bord : serveur, conteneurs et applications](docs/images/vigil-tableau.jpg)
+
+L'état du serveur en haut, puis les applications surveillées et les conteneurs. La date de la dernière mesure est affichée.
+
+### Conteneurs
+
+![Liste des conteneurs avec leur consommation](docs/images/vigil-conteneurs.jpg)
+
+Pour chaque conteneur : état, processeur, mémoire, redémarrages, et les boutons pour l'arrêter, le démarrer ou le redémarrer.
+
+### Configuration
+
+![Seuils, SMTP et applications à surveiller](docs/images/vigil-configuration.jpg)
+
+Seuils, serveur d'e-mail et adresses à tester. Pensez à enregistrer avant d'envoyer l'e-mail de test.
+
+### Téléphone
+
+![Vigil sur un téléphone](docs/images/vigil-mobile.jpg)
+
+La même page sur un petit écran, pour vérifier un serveur en déplacement.
+
+### Mode sombre
+
+![Le tableau de bord en mode sombre](docs/images/vigil-sombre.jpg)
+
+Le bouton en bas du menu change de thème. Le choix est gardé dans le navigateur.
 
 ## Ouvrir l'accès
 
@@ -207,6 +315,26 @@ docker compose down -v    # tout supprimer, données comprises
 
 La dernière commande est définitive.
 
+## API
+
+L'interface passe par une API JSON que vous pouvez appeler. Les exemples utilisent `curl` et `jq`.
+
+```bash
+JETON=$(curl -s http://localhost:3000/api/login -H 'Content-Type: application/json' \
+  -d '{"email":"vous@exemple.fr","password":"votre mot de passe"}' | jq -r .token)
+
+curl -s http://localhost:3000/api/snapshot -H "Authorization: Bearer $JETON"
+```
+
+| Requête | Effet |
+|---|---|
+| `GET /api/snapshot` | Dernière mesure |
+| `POST /api/refresh` | Mesure tout de suite |
+| `GET /api/config`, `PUT /api/config` | Réglages |
+| `POST /api/test-mail` | E-mail d'essai |
+| `POST /api/container/:id/:action` | `start`, `stop` ou `restart` |
+| `GET /api/health` | État du serveur, sans jeton |
+
 ## Dépannage
 
 Commencez par le journal :
@@ -228,6 +356,23 @@ docker compose logs --tail 50 backend
 | Une application est « hors ligne » alors qu'elle marche | `localhost` désigne le conteneur de Vigil | Utilisez le domaine ou l'IP du serveur |
 | Mot de passe oublié |  | Changez `SEED_ADMIN_PASSWORD` dans `.env`, puis `docker compose up -d` |
 
+## Questions fréquentes
+
+**Vigil surveille-t-il plusieurs serveurs ?**
+Non. Il faut un Vigil par serveur. Vous pouvez quand même tester l'adresse web d'une application située ailleurs.
+
+**Pourquoi un conteneur arrêté exprès déclenche-t-il une alerte ?**
+Vigil ne connaît pas votre intention. Supprimez le conteneur s'il ne sert plus.
+
+**Peut-on voir les journaux d'un conteneur ?**
+Pas dans Vigil. Utilisez `docker logs` sur le serveur. Le filtre refuse cette lecture.
+
+**Y a-t-il un historique ?**
+Non, seulement l'instant présent. Pour des courbes, regardez du côté de Prometheus et Grafana.
+
+**Qui surveille Vigil ?**
+Personne, et il tombe avec son serveur. Un test extérieur sur `/api/health` comble ce manque.
+
 ## Sécurité et limites
 
 Vigil ne touche pas directement à Docker. Le conteneur `vigil-filtre` n'accepte que ces ordres : lister les conteneurs, lire leur état et leur consommation, les démarrer, les arrêter, les redémarrer. Il refuse de créer un conteneur, d'en supprimer un ou d'y lancer une commande. Les variables d'environnement, où se trouvent souvent des mots de passe, sont retirées des réponses. Du disque du serveur, Vigil ne voit que le fichier `/etc/hostname`, qui suffit à mesurer la place libre.
@@ -238,6 +383,48 @@ Vigil ne touche pas directement à Docker. Le conteneur `vigil-filtre` n'accepte
 - Pas d'historique ni de courbes : l'écran montre l'instant présent.
 - Vigil surveille le serveur où il tourne. Si ce serveur tombe, aucune alerte ne part.
 - Vigil n'a pas reçu d'audit de sécurité externe.
+
+## Commandes utiles
+
+À lancer depuis le dossier du dépôt.
+
+| Commande | Effet |
+|---|---|
+| `./install.sh` | Crée `.env`, construit les images, démarre et affiche les identifiants |
+| `DOMAIN=vigil.exemple.fr ./install.sh --https` | Pareil, avec un certificat Let's Encrypt |
+| `./install.sh --proxy` | Pareil, derrière un proxy en conteneur |
+| `./backup.sh [dossier]` | Fait une archive de la base, des fichiers et du `.env` |
+| `./restore.sh <archive>` | Remet une archive, après avoir sauvegardé l'état actuel |
+| `./update.sh` | Sauvegarde, installe la nouvelle version, et revient en arrière si elle ne répond pas |
+| `docker compose ps` | État des conteneurs |
+| `docker compose logs -f backend` | Journal en direct, Ctrl+C pour sortir |
+| `docker compose restart backend` | Redémarre sans relire `.env` |
+| `docker compose up -d` | Applique un changement du `.env` |
+| `curl http://localhost:3000/api/health` | Répond quand l'application tourne |
+
+## Contenu du dépôt
+
+| Chemin | Rôle |
+|---|---|
+| `backend/src/` | Code du serveur |
+| `backend/public/` | Interface web, polices et bibliothèques, servies sans CDN |
+| `backend/src/filtre.js` | Ordres Docker permis |
+| `docker-compose.yml` | Installation de base |
+| `docker-compose.https.yml`, `Caddyfile` | HTTPS automatique avec Caddy |
+| `docker-compose.together.yml` | Installation derrière un proxy en conteneur |
+| `.env.example` | Modèle de configuration, à copier en `.env` |
+| `tests/run.sh` | Vérifications lancées aussi par GitHub |
+| `CHANGELOG.md` | Ce qui change à chaque version |
+
+## Glossaire
+
+| Mot | Sens |
+|---|---|
+| Charge | Nombre moyen de tâches qui tournent ou attendent |
+| Conteneur | Application isolée, lancée par Docker |
+| Seuil | Valeur à partir de laquelle une alerte part |
+| SMTP | Protocole d'envoi des e-mails |
+| Volume | Espace où un conteneur garde ses données |
 
 ## Travailler sur le code
 
