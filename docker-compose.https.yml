@@ -1,0 +1,23 @@
+# HTTPS automatique (Caddy et Let's Encrypt), à la suite du fichier de base :
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+# Prérequis : DOMAIN dans .env, un DNS qui pointe vers ce serveur, les ports 80 et 443 ouverts.
+services:
+  backend:
+    environment:
+      TRUST_PROXY: "true"
+    ports: !reset []   # plus d'accès direct : tout passe par Caddy
+  caddy:
+    image: caddy:2-alpine
+    container_name: vigil-caddy
+    restart: unless-stopped
+    depends_on: [backend]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?à définir dans .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - vigil_caddy_data:/data
+      - vigil_caddy_config:/config
+volumes:
+  vigil_caddy_data: { name: vigil_caddy_data }
+  vigil_caddy_config: { name: vigil_caddy_config }

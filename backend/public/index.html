@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr" data-app="vigil" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Vigil — supervision</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%232f5d1e'/%3E%3Ctext x='16' y='23.5' font-family='sans-serif' font-size='21' font-weight='700' text-anchor='middle' fill='%23fff'%3EV%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/suite/suite.css">
+<script src="/suite/suite.js"></script>
+<style>
+  input,select{ margin-bottom:0; } #dash,#cfg{ display:grid; gap:18px; } #dash > *,#cfg > *{ min-width:0; } #cfg > .actions{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .card > h3{ margin-bottom:12px; }
+  .bar{ height:7px; margin-top:10px; border-radius:2px; background:var(--border); overflow:hidden; } .bar span{ display:block; height:100%; background:var(--accent); } .bar.warn span{ background:var(--warn); } .bar.bad span{ background:var(--danger); }
+  .dot{ display:inline-block; width:9px; height:9px; margin-right:7px; border-radius:50%; } .dot.up{ background:var(--ok); } .dot.down{ background:var(--crit); border-radius:1px; } .dot.other{ background:var(--high); }
+  .grid2{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:18px; }
+  .rowline{ display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+</style></head><body>
+
+<div id="login" class="login-wrap"><button class="ghost themetoggle" onclick="toggleTheme()">Mode sombre</button><div class="login">
+  <div class="brand"><span class="logo">V</span><div><div class="wordmark">Vigil</div><div class="sub">Supervision du serveur et des conteneurs</div></div></div>
+  <div class="card"><h2>Connexion</h2>
+    <label>E-mail</label><input id="li_email" autocomplete="username" style="margin-bottom:12px">
+    <label>Mot de passe</label><input id="li_pass" type="password" autocomplete="current-password" style="margin-bottom:14px" onkeydown="if(event.key==='Enter')doLogin()">
+    <button class="btn block" onclick="doLogin()">Se connecter</button><div id="li_msg" class="msg"></div></div>
+</div></div>
+
+<div id="app" class="hidden">
+  <div class="topbar"><span class="logo">V</span><span class="wordmark">Vigil</span>
+    <span id="hostname" class="pill"></span>
+    <nav class="nav" aria-label="Rubriques"><button class="on" id="tabDash" onclick="showTab('dash')">Tableau de bord</button><button id="tabCfg" onclick="showTab('cfg')">Configuration</button></nav>
+    <span class="spacer"></span>
+    <button class="ghost" onclick="toggleTheme()" id="themeBtn">Mode sombre</button>
+    <button class="ghost" onclick="logout()">Quitter</button></div>
+  <div class="content">
+    <div id="dash">
+      <div class="card-head" style="margin:0"><h2 style="margin:0">Tableau de bord</h2><span class="row" style="align-items:center"><span id="lastupd" class="muted sm"></span><button class="ghost sm" onclick="refresh(true)">Actualiser</button></span></div>
+      <div class="stats" id="hostStats"></div>
+      <div class="card"><h3>Conteneurs Docker</h3><div id="containers" class="muted sm">…</div></div>
+      <div class="card"><h3>Santé des apps</h3><div id="apps" class="muted sm">…</div></div>
+    </div>
+
+    <div id="cfg" class="hidden">
+      <div class="grid2">
+        <div class="card"><h3>Seuils d'alerte (%)</h3>
+          <div class="rowline"><label style="flex:1;margin:0">CPU</label><input id="th_cpu" type="number" min="1" max="100" style="width:90px"></div>
+          <div class="rowline"><label style="flex:1;margin:0">RAM</label><input id="th_ram" type="number" min="1" max="100" style="width:90px"></div>
+          <div class="rowline"><label style="flex:1;margin:0">Disque</label><input id="th_disk" type="number" min="1" max="100" style="width:90px"></div>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer"><input type="checkbox" id="alertsOn" style="width:auto;margin:0"> <span>Activer les alertes e-mail</span></label>
+        </div>
+        <div class="card"><h3>SMTP (alertes)</h3><div class="muted sm" style="margin-bottom:8px">OVH ssl0.ovh.net:465 · Gmail smtp.gmail.com:465 (mot de passe d'application).</div>
+          <div class="rowline"><input id="sm_host" placeholder="serveur"><input id="sm_port" type="number" placeholder="465" style="width:90px"></div>
+          <div class="rowline" style="margin-top:6px"><input id="sm_user" placeholder="utilisateur"><input id="sm_pass" type="password" placeholder="mot de passe"></div>
+          <div class="rowline" style="margin-top:6px"><input id="sm_from" placeholder="De"><input id="sm_to" placeholder="À"></div>
+        </div>
+      </div>
+      <div class="card"><h3>Apps à surveiller (HTTP)</h3>
+        <div id="appsCfg"></div>
+        <div class="rowline" style="margin-top:8px"><input id="na_name" placeholder="Nom (ex. PePe)" style="max-width:200px"><input id="na_url" placeholder="https://pepe.exemple.fr"><button class="ghost" onclick="addApp()">+ Ajouter</button></div>
+      </div>
+      <div class="actions"><button class="btn" onclick="saveCfg(this)">Enregistrer</button>
+      <button class="ghost" onclick="testMail(this)">Envoyer un e-mail de test</button>
+      <span id="cfgMsg" class="msg" style="margin:0"></span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let TOKEN=localStorage.getItem("vigil_token")||""; let CFG={apps:[]}; let timer=null;
+function applyTheme(t){ document.documentElement.setAttribute("data-theme",t); localStorage.setItem("vigil_theme",t); const b=$("#themeBtn"); if(b)b.textContent=t==="dark"?"Mode clair":"Mode sombre"; }
+function toggleTheme(){ applyTheme(document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark"); }
+applyTheme(localStorage.getItem("vigil_theme")||"light");
+async function api(p,o={}){ const r=await fetch("/api"+p,{method:o.method||"GET",headers:{"Content-Type":"application/json",...(TOKEN?{Authorization:"Bearer "+TOKEN}:{})},body:o.body?JSON.stringify(o.body):undefined}); if(r.status===401){logout();throw new Error("Session expirée");} const d=await r.json().catch(()=>({})); if(!r.ok)throw new Error(d.error||("Erreur "+r.status)); return d; }
+async function doLogin(){ const m=$("#li_msg"); try{ const d=await api("/login",{method:"POST",body:{email:$("#li_email").value.trim(),password:$("#li_pass").value}}); TOKEN=d.token; localStorage.setItem("vigil_token",TOKEN); boot(); }catch(e){ m.className="msg err"; m.textContent=e.message; } }
+function logout(){ TOKEN=""; localStorage.removeItem("vigil_token"); clearInterval(timer); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
+async function boot(){ try{ CFG=await api("/config"); $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); fillCfg(); refresh(); clearInterval(timer); timer=setInterval(refresh,15000); }catch{ logout(); } }
+
+function showTab(t){ const d=t==="dash"; $("#dash").classList.toggle("hidden",!d); $("#cfg").classList.toggle("hidden",d);
+  $("#tabDash").classList.toggle("on",d); $("#tabCfg").classList.toggle("on",!d); }
+
+function fmtBytes(b){ if(!b)return"0"; const u=["o","Ko","Mo","Go","To"]; let i=0,n=b; while(n>=1024&&i<u.length-1){n/=1024;i++;} return n.toFixed(n<10&&i>0?1:0)+" "+u[i]; }
+function fmtDur(s){ if(!s)return"—"; const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return (d?d+"j ":"")+(h?h+"h ":"")+m+"min"; }
+function barCls(p){ return p>=90?"bar bad":(p>=75?"bar warn":"bar"); }
+
+async function refresh(now){ try{ render(now?await api("/refresh",{method:"POST"}):await api("/snapshot")); }catch(e){ $("#lastupd").textContent="Collecte impossible : "+e.message; } }
+function render(s){
+  if(s.loading){ $("#hostStats").innerHTML='<div class="muted sm">Collecte en cours…</div>'; return; }
+  $("#lastupd").textContent="MàJ "+new Date(s.ts).toLocaleTimeString("fr-FR");
+  const h=s.host||{};
+  $("#hostname").textContent=h.hostname||"";
+  const cpu=h.cpu==null?"—":h.cpu+"%"; const ram=h.mem?h.mem.percent+"%":"—"; const disk=h.disk?h.disk.percent+"%":"—";
+  $("#hostStats").innerHTML=`
+    ${stat("CPU",cpu,`${h.cores||"?"} cœurs · charge ${h.load?h.load[0].toFixed(2):"—"}`,h.cpu)}
+    ${stat("RAM",ram,h.mem?fmtBytes(h.mem.used)+" / "+fmtBytes(h.mem.total):"",h.mem?.percent)}
+    ${stat("Disque",disk,h.disk?fmtBytes(h.disk.used)+" / "+fmtBytes(h.disk.total)+(h.disk.host?"":" (conteneur)"):"",h.disk?.percent)}
+    ${stat("Uptime",fmtDur(h.uptime),"depuis démarrage",null)}
+    ${s.df?stat("Docker",fmtBytes(s.df.images+s.df.containers+s.df.volumes),`img ${fmtBytes(s.df.images)} · vol ${fmtBytes(s.df.volumes)}`,null):""}`;
+  // Conteneurs
+  const cs=s.containers||[];
+  $("#containers").innerHTML=cs.length?`<table><thead><tr><th>Nom</th><th>État</th><th>CPU</th><th>RAM</th><th>Redém.</th><th></th></tr></thead><tbody>${cs.map(c=>{
+    const cls=c.state==="running"?"up":(c.state==="exited"||c.state==="dead"?"down":"other");
+    return `<tr><td><span class="dot ${cls}"></span>${esc(c.name)}</td>
+      <td class="sm">${esc(c.state)}${c.health?` · ${esc(c.health)}`:""}</td>
+      <td class="sm">${c.state==="running"?c.cpu+"%":"—"}</td>
+      <td class="sm">${c.state==="running"&&c.mem.limit?fmtBytes(c.mem.used):"—"}</td>
+      <td class="sm ${c.restarts>3?'err':''}">${c.restarts}</td>
+      <td style="text-align:right">${c.state==="running"
+        ?`<a class="sm" href="#" onclick="act('${c.id}','restart',this);return false">redémarrer</a> · <a class="sm" href="#" onclick="act('${c.id}','stop',this);return false" style="color:var(--danger)">arrêter</a>`
+        :`<a class="sm" href="#" onclick="act('${c.id}','start',this);return false" style="color:var(--success)">démarrer</a>`}</td></tr>`;
+  }).join("")}</tbody></table>`:'<div class="muted sm">Aucun conteneur.</div>';
+  // Apps
+  const as=s.apps||[];
+  $("#apps").innerHTML=as.length?`<table><thead><tr><th>App</th><th>État</th><th>Code</th><th>Latence</th></tr></thead><tbody>${as.map(a=>`<tr>
+    <td><span class="dot ${a.ok?'up':'down'}"></span>${esc(a.name)}</td>
+    <td class="sm">${a.ok?'<span style="color:var(--success)">en ligne</span>':'<span style="color:var(--danger)">hors ligne</span>'}</td>
+    <td class="sm">${a.status||esc(a.error||"—")}</td><td class="sm">${a.ms} ms</td></tr>`).join("")}</tbody></table>`:'<div class="muted sm">Aucune app configurée (onglet Configuration).</div>';
+}
+function stat(lbl,val,sub,pct){ const bar=pct!=null?`<div class="${barCls(pct)}"><span style="width:${Math.min(100,pct)}%"></span></div>`:""; return `<div class="stat"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div>${bar}</div>`; }
+
+async function act(id,action,el){ if(action==="stop"&&!confirm("Arrêter ce conteneur ?"))return; const o=el.textContent; el.textContent="…"; try{ await api(`/container/${id}/${action}`,{method:"POST"}); refresh(); }catch(e){ alert(e.message); el.textContent=o; } }
+
+// ── Configuration ──
+function fillCfg(){
+  $("#th_cpu").value=CFG.thresholds?.cpu??90; $("#th_ram").value=CFG.thresholds?.ram??90; $("#th_disk").value=CFG.thresholds?.disk??90;
+  $("#alertsOn").checked=!!CFG.alertsEnabled;
+  const s=CFG.smtp||{}; $("#sm_host").value=s.host||""; $("#sm_port").value=s.port||465; $("#sm_user").value=s.user||""; $("#sm_from").value=s.from||""; $("#sm_to").value=s.to||"";
+  $("#sm_pass").placeholder=s.passSet?"•••• (laisser vide pour conserver)":"mot de passe";
+  renderAppsCfg();
+}
+function renderAppsCfg(){ $("#appsCfg").innerHTML=(CFG.apps||[]).map((a,i)=>`<div class="rowline"><span class="pill">${esc(a.name||"")}</span><span class="sm mono" style="flex:1">${esc(a.url)}</span><a class="sm" href="#" onclick="delApp(${i});return false" style="color:var(--danger)">retirer</a></div>`).join("")||'<div class="muted sm">Aucune app.</div>'; }
+function addApp(){ const name=$("#na_name").value.trim(), url=$("#na_url").value.trim(); if(!/^https?:\/\//.test(url)){alert("URL http(s) requise");return;} CFG.apps=[...(CFG.apps||[]),{name,url}]; $("#na_name").value="";$("#na_url").value=""; renderAppsCfg(); }
+function delApp(i){ CFG.apps.splice(i,1); renderAppsCfg(); }
+async function saveCfg(btn){ btn.disabled=true; const m=$("#cfgMsg");
+  const body={ thresholds:{cpu:+$("#th_cpu").value,ram:+$("#th_ram").value,disk:+$("#th_disk").value}, alertsEnabled:$("#alertsOn").checked, apps:CFG.apps,
+    smtp:{ host:$("#sm_host").value.trim(), port:+$("#sm_port").value, user:$("#sm_user").value.trim(), from:$("#sm_from").value.trim(), to:$("#sm_to").value.trim(), ...($("#sm_pass").value?{pass:$("#sm_pass").value}:{}) } };
+  try{ CFG=await api("/config",{method:"PUT",body}); fillCfg(); m.className="msg ok"; m.textContent="Enregistré."; }catch(e){ m.className="msg err"; m.textContent=e.message; } btn.disabled=false; }
+async function testMail(btn){ btn.disabled=true; const m=$("#cfgMsg"); m.className="msg"; m.textContent="Envoi…"; try{ await api("/test-mail",{method:"POST"}); m.className="msg ok"; m.textContent="E-mail de test envoyé."; }catch(e){ m.className="msg err"; m.textContent=e.message; } btn.disabled=false; }
+
+if(TOKEN) boot(); else $("#login").classList.remove("hidden");
+</script></body></html>

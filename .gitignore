@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.admin-password.txt
+backups/
+uploads/
+*.log
+*.pem
+*.key
